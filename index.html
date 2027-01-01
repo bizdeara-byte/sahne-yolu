@@ -16,6 +16,9 @@ button.alt{background:#ffffff18}
 button:disabled{opacity:.5}
 label{display:block;margin-top:10px;font-size:13px;opacity:.8}
 #msg{margin-top:12px;font-size:14px;text-align:center;color:#ffd166}
+#origin{display:none}
+select{width:100%;margin-top:6px;padding:13px;border:0;border-radius:12px;font-size:16px}
+#story{font-size:14px;margin-top:8px;opacity:.85;min-height:3em}
 #game{display:none;text-align:center;line-height:2}
 </style>
 </head>
@@ -35,6 +38,13 @@ label{display:block;margin-top:10px;font-size:13px;opacity:.8}
     <input id="birth" type="date" required>
     <button>Karakteri oluştur</button>
   </form>
+  <form id="origin">
+    <label for="path">Hikâyen ve müzik yolun</label><select id="path" required></select>
+    <p id="story"></p>
+    <label for="city">Başlangıç şehri</label><select id="city" required></select>
+    <label for="home">İlk evin</label><select id="home" required></select>
+    <button>Hayata başla</button>
+  </form>
   <div id="game"><h2 id="who"></h2><p id="info"></p></div>
   <button id="out" class="alt" style="display:none">Çıkış yap</button>
   <p id="msg" role="status">Yükleniyor…</p>
@@ -44,8 +54,22 @@ label{display:block;margin-top:10px;font-size:13px;opacity:.8}
 const db=supabase.createClient('https://xojwabnrbjcelhtocyto.supabase.co','sb_publishable_icv-6SfVdNJJRQamaHJ7eA_AYbJmaAU');
 const $=id=>document.getElementById(id);
 const say=t=>$('msg').textContent=t;
+const PATHS={arabesk:['Arabesk','Düğün salonlarında söyleyerek büyüdün. Sesin ve sözlerin güçlü.'],
+  pop:['Pop','Okul gösterilerinin yıldızıydın. Sahne senin yerin.'],
+  rock:['Rock','Arkadaşlarınla bir garajda gürültü yaparak başladın.'],
+  rap:['Rap / Hip-hop','Mahallede defter dolusu söz yazdın.'],
+  turk:['Türk Müziği','Evde bağlama sesiyle, türkülerle büyüdün.'],
+  elektronik:['Elektronik','Eski bir bilgisayarda sabaha kadar ritim yaptın.']};
+const HOMES={aile:'Ailenin yanı (haftalık 300)',ogrenci:'Öğrenci evi (haftalık 500)',oda:'Tek kişilik oda (haftalık 700)'};
+const CITIES=['İstanbul','Bursa','Kocaeli','Balıkesir','Tekirdağ','Sakarya','Çanakkale','Edirne','Kırklareli','Yalova','Bilecik'];
+function fill(id,list){$(id).add(new Option('Seç…',''));list.forEach(([v,t])=>$(id).add(new Option(t,v)))}
+fill('path',Object.entries(PATHS).map(([k,v])=>[k,v[0]]));
+fill('city',CITIES.map(c=>[c,c]));
+fill('home',Object.entries(HOMES));
+$('path').onchange=e=>$('story').textContent=PATHS[e.target.value]?PATHS[e.target.value][1]:'';
+const cap=n=>n.charAt(0).toLocaleUpperCase('tr')+n.slice(1).toLocaleLowerCase('tr');
 function screen(id){
-  ['auth','char','game'].forEach(x=>$(x).style.display=x===id?'block':'none');
+  ['auth','char','origin','game'].forEach(x=>$(x).style.display=x===id?'block':'none');
   $('out').style.display=id==='auth'?'none':'block';
 }
 async function route(){
@@ -54,8 +78,10 @@ async function route(){
   const {data,error}=await db.from('characters').select('*').maybeSingle();
   if(error)return say('Veritabanı hatası: '+error.message);
   if(!data){screen('char');return say('')}
-  $('who').textContent=data.first_name+' '+data.last_name;
-  $('info').textContent=`💰 ${data.money}  ⚡ ${data.energy}  🙂 ${data.morale}  ❤️ ${data.health}`;
+  if('path' in data===false)return say('Önce kurulum2.sql dosyasını çalıştır.');
+  if(!data.path){screen('origin');return say('')}
+  $('who').textContent=cap(data.first_name)+' '+cap(data.last_name);
+  $('info').textContent=`🎵 ${PATHS[data.path][0]}  📍 ${data.city}  💰 ${data.money}  ⚡ ${data.energy}  🙂 ${data.morale}  ❤️ ${data.health}`;
   screen('game');say('Dünyaya hoş geldin.');
 }
 $('auth').onsubmit=async e=>{
@@ -71,8 +97,14 @@ $('auth').onsubmit=async e=>{
 };
 $('char').onsubmit=async e=>{
   e.preventDefault();say('Bekle…');
-  const {error}=await db.rpc('create_character',{p_first:$('first').value.trim(),p_last:$('last').value.trim(),p_birth:$('birth').value});
+  const {error}=await db.rpc('create_character',{p_first:cap($('first').value.trim()),p_last:cap($('last').value.trim()),p_birth:$('birth').value});
   if(error)return say(error.message.includes('check constraint')?'Ad ve soyad 2–15 harf olmalı.':error.message);
+  route();
+};
+$('origin').onsubmit=async e=>{
+  e.preventDefault();say('Bekle…');
+  const {error}=await db.rpc('set_origin',{p_path:$('path').value,p_city:$('city').value,p_home:$('home').value});
+  if(error)return say(error.message);
   route();
 };
 $('out').onclick=async()=>{await db.auth.signOut();route()};

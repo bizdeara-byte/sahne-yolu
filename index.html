@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sahne Yolu</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:grid;place-items:center;padding:16px;background:#161030;color:#fff;font-family:system-ui,sans-serif}
+main{width:100%;max-width:360px;background:#241a4a;border-radius:22px;padding:22px}
+h1{text-align:center;margin-bottom:6px}
+form{display:none}
+input,button{width:100%;margin-top:10px;padding:13px;border:0;border-radius:12px;font-size:16px}
+button{background:#ff4f8b;color:#fff;font-weight:700}
+button.alt{background:#ffffff18}
+button:disabled{opacity:.5}
+label{display:block;margin-top:10px;font-size:13px;opacity:.8}
+#msg{margin-top:12px;font-size:14px;text-align:center;color:#ffd166}
+#game{display:none;text-align:center;line-height:2}
+</style>
+</head>
+<body>
+<main>
+  <h1>Sahne Yolu</h1>
+  <form id="auth">
+    <input id="email" type="email" placeholder="E-posta" autocomplete="email" required>
+    <input id="pass" type="password" placeholder="Şifre (en az 8 karakter)" minlength="8" autocomplete="current-password" required>
+    <button value="in">Giriş yap</button>
+    <button value="up" class="alt">Kayıt ol</button>
+  </form>
+  <form id="char">
+    <input id="first" placeholder="Ad" minlength="2" maxlength="15" required>
+    <input id="last" placeholder="Soyad" minlength="2" maxlength="15" required>
+    <label for="birth">Doğum tarihin</label>
+    <input id="birth" type="date" required>
+    <button>Karakteri oluştur</button>
+  </form>
+  <div id="game"><h2 id="who"></h2><p id="info"></p></div>
+  <button id="out" class="alt" style="display:none">Çıkış yap</button>
+  <p id="msg" role="status">Yükleniyor…</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://xojwabnrbjcelhtocyto.supabase.co','sb_publishable_icv-6SfVdNJJRQamaHJ7eA_AYbJmaAU');
+const $=id=>document.getElementById(id);
+const say=t=>$('msg').textContent=t;
+function screen(id){
+  ['auth','char','game'].forEach(x=>$(x).style.display=x===id?'block':'none');
+  $('out').style.display=id==='auth'?'none':'block';
+}
+async function route(){
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){screen('auth');return say('')}
+  const {data,error}=await db.from('characters').select('*').maybeSingle();
+  if(error)return say('Veritabanı hatası: '+error.message);
+  if(!data){screen('char');return say('')}
+  $('who').textContent=data.first_name+' '+data.last_name;
+  $('info').textContent=`💰 ${data.money}  ⚡ ${data.energy}  🙂 ${data.morale}  ❤️ ${data.health}`;
+  screen('game');say('Dünyaya hoş geldin.');
+}
+$('auth').onsubmit=async e=>{
+  e.preventDefault();say('Bekle…');
+  const cred={email:$('email').value.trim(),password:$('pass').value};
+  const up=e.submitter&&e.submitter.value==='up';
+  const {data,error}=up
+    ?await db.auth.signUp({...cred,options:{emailRedirectTo:location.href.split('#')[0]}})
+    :await db.auth.signInWithPassword(cred);
+  if(error)return say('Olmadı: '+error.message);
+  if(up&&!data.session)return say('E-postana gelen onay bağlantısına tıkla.');
+  route();
+};
+$('char').onsubmit=async e=>{
+  e.preventDefault();say('Bekle…');
+  const {error}=await db.rpc('create_character',{p_first:$('first').value.trim(),p_last:$('last').value.trim(),p_birth:$('birth').value});
+  if(error)return say(error.message.includes('check constraint')?'Ad ve soyad 2–15 harf olmalı.':error.message);
+  route();
+};
+$('out').onclick=async()=>{await db.auth.signOut();route()};
+route();
+</script>
+</body>
+</html>

@@ -20,6 +20,26 @@ label{display:block;margin-top:10px;font-size:13px;opacity:.8}
 select{width:100%;margin-top:6px;padding:13px;border:0;border-radius:12px;font-size:16px}
 #story{font-size:14px;margin-top:8px;opacity:.85;min-height:3em}
 #game{display:none;text-align:center;line-height:2}
+body.in{display:block;padding:0;background:#1c1830;color:#231d38}
+body.in main{max-width:560px;margin:auto;background:none;padding:0 0 24px;border-radius:0}
+body.in main>h1{color:#fff;font-size:22px;padding:14px 0 6px;letter-spacing:1px}
+#game{text-align:left;line-height:1.5}
+nav{display:flex;background:#f3f1f8;position:sticky;top:0}
+nav button{margin:0;border-radius:0;background:none;color:#4a4266;font-size:14px;padding:12px 2px;border-bottom:3px solid transparent}
+nav button.on{border-color:#ff4f8b;color:#231d38;background:#fff}
+.panel{margin:10px;background:#f3f1f8;border-radius:10px;overflow:hidden}
+.panel h3{background:#4b3d7a;color:#fff;font-size:15px;padding:8px 12px}
+.panel>div{padding:10px 12px;font-size:14px}
+.profile{display:flex;gap:12px}
+#avatar{flex:none;width:84px;height:104px;border-radius:8px;background:#cfc7e6;display:grid;place-items:center;font-size:30px;font-weight:700;color:#4b3d7a}
+.stat{display:grid;grid-template-columns:90px 1fr 34px;gap:8px;align-items:center;margin:4px 0}
+.bar{height:11px;background:#d9d5e6;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%}
+.row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #ded9ea}
+.row small{opacity:.6}
+#work button{font-size:14px;text-align:left;background:#4b3d7a}
+body.in #out{margin:10px;width:calc(100% - 20px);background:#ffffff22}
+body.in #msg{color:#ffd166}
 </style>
 </head>
 <body>
@@ -45,7 +65,19 @@ select{width:100%;margin-top:6px;padding:13px;border:0;border-radius:12px;font-s
     <label for="home">İlk evin</label><select id="home" required></select>
     <button>Hayata başla</button>
   </form>
-  <div id="game"><h2 id="who"></h2><p id="info"></p></div>
+  <div id="game">
+    <nav id="tabs"></nav>
+    <section data-t="Karakter">
+      <div class="panel"><h3 id="who"></h3><div class="profile"><span id="avatar"></span><p id="bio"></p></div></div>
+      <div class="panel"><h3>Durum</h3><div id="info"></div></div>
+      <div class="panel"><h3>Şu an</h3><div id="now"></div></div>
+      <div class="panel"><h3>Karakter</h3><div id="menu"></div></div>
+    </section>
+    <section data-t="Şehir"><div class="panel"><h3 id="cityname"></h3><div id="places"></div></div></section>
+    <section data-t="İş"><div class="panel"><h3>İş ilanları</h3><div id="work"></div></div></section>
+    <section data-t="Grup"><div class="panel"><h3>Grup</h3><div>Henüz bir grubun yok. Grup kurma yakında.</div></div></section>
+    <section data-t="Mesaj"><div class="panel"><h3>Mesajlar</h3><div>Mesajlaşma yakında.</div></div></section>
+  </div>
   <button id="out" class="alt" style="display:none">Çıkış yap</button>
   <p id="msg" role="status">Yükleniyor…</p>
 </main>
@@ -54,6 +86,26 @@ select{width:100%;margin-top:6px;padding:13px;border:0;border-radius:12px;font-s
 const db=supabase.createClient('https://xojwabnrbjcelhtocyto.supabase.co','sb_publishable_icv-6SfVdNJJRQamaHJ7eA_AYbJmaAU');
 const $=id=>document.getElementById(id);
 const say=t=>$('msg').textContent=t;
+let tab='Karakter';
+function openTab(t){tab=t;
+  document.querySelectorAll('[data-t]').forEach(s=>s.style.display=s.dataset.t===t?'block':'none');
+  [...$('tabs').children].forEach(b=>b.className=b.textContent===t?'on':'');}
+['Karakter','Şehir','İş','Grup','Mesaj'].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>openTab(t);$('tabs').appendChild(b)});
+openTab(tab);
+const rows=l=>l.map(([a,b])=>`<div class="row"><span>${a}</span><small>${b}</small></div>`).join('');
+function profile(d){
+  const name=cap(d.first_name)+' '+cap(d.last_name);
+  const age=18+Math.floor((Date.now()-Date.parse(d.created_at))/(56*864e5));
+  $('who').textContent=name;
+  $('avatar').textContent=name[0]+cap(d.last_name)[0];
+  $('bio').textContent=`${cap(d.first_name)}, ${age} yaşında. ${d.city} şehrinde yaşıyor ve ${PATHS[d.path][0]} yolunda ilerliyor.`;
+  $('info').innerHTML=[['Enerji',d.energy,'#3fb864'],['Moral',d.morale,'#e8a317'],['Sağlık',d.health,'#e0484f']]
+    .map(([n,v,c])=>`<div class="stat"><span>${n}</span><div class="bar"><i style="width:${v}%;background:${c}"></i></div><b>${v}</b></div>`).join('')
+    +`<div class="row"><b>Para</b><b>${d.money} 💰</b></div>`;
+  $('menu').innerHTML=rows([['Ev',HOMES[d.home]],['Özellikler','yakında'],['Yetenekler','yakında'],['Şarkılar','yakında'],['Başarımlar','yakında'],['Eşyalar','yakında']]);
+  $('cityname').textContent=d.city;
+  $('places').innerHTML=rows([['Şehir parkı','yakında'],['Barlar','yakında'],['Stüdyo','yakında'],['Müzik dükkânı','yakında'],['Dükkânlar','yakında']]);
+}
 const PATHS={arabesk:['Arabesk','Düğün salonlarında söyleyerek büyüdün. Sesin ve sözlerin güçlü.'],
   pop:['Pop','Okul gösterilerinin yıldızıydın. Sahne senin yerin.'],
   rock:['Rock','Arkadaşlarınla bir garajda gürültü yaparak başladın.'],
@@ -69,21 +121,48 @@ fill('home',Object.entries(HOMES));
 $('path').onchange=e=>$('story').textContent=PATHS[e.target.value]?PATHS[e.target.value][1]:'';
 const cap=n=>n.charAt(0).toLocaleUpperCase('tr')+n.slice(1).toLocaleLowerCase('tr');
 function screen(id){
+  document.body.classList.toggle('in',id==='game');
   ['auth','char','origin','game'].forEach(x=>$(x).style.display=x===id?'block':'none');
   $('out').style.display=id==='auth'?'none':'block';
 }
 async function route(){
   const {data:{session}}=await db.auth.getSession();
   if(!session){screen('auth');return say('')}
+  const sync=await db.rpc('sync_me');
+  if(sync.error)return say('Önce kurulum3.sql dosyasını çalıştır. ('+sync.error.message+')');
   const {data,error}=await db.from('characters').select('*').maybeSingle();
   if(error)return say('Veritabanı hatası: '+error.message);
   if(!data){screen('char');return say('')}
   if('path' in data===false)return say('Önce kurulum2.sql dosyasını çalıştır.');
   if(!data.path){screen('origin');return say('')}
-  $('who').textContent=cap(data.first_name)+' '+cap(data.last_name);
-  $('info').textContent=`🎵 ${PATHS[data.path][0]}  📍 ${data.city}  💰 ${data.money}  ⚡ ${data.energy}  🙂 ${data.morale}  ❤️ ${data.health}`;
-  screen('game');say('Dünyaya hoş geldin.');
+  profile(data);
+  screen('game');work(data);say('');
 }
+const JOBS={garson:['Kafede garson',4,200,30],tezgahtar:['Müzik dükkânında tezgâhtar',6,280,40],bar:['Barda gece vardiyası',8,380,55]};
+let ends=0,last=0;
+function work(c){
+  const box=$('work');box.textContent='';
+  ends=c.job?Date.parse(c.job_ends):0;last=Date.now();
+  if(c.job){box.textContent='Şu an vardiyadasın. Yeni işe vardiya bitince girebilirsin.';
+    $('now').innerHTML=`<b>${JOBS[c.job][0]}</b><p id="left"></p>`;return tick()}
+  $('now').textContent='Boştasın. İş bölümünden vardiya alabilirsin.';
+  Object.entries(JOBS).forEach(([k,[n,s,m,e]])=>{
+    const b=document.createElement('button');
+    b.textContent=`${n}: ${s} saat, ${m} 💰, -${e} ⚡`;
+    b.onclick=async()=>{b.disabled=true;const {error}=await db.rpc('start_job',{p_job:k});
+      if(error){b.disabled=false;return say(error.message)}route()};
+    box.appendChild(b);
+  });
+}
+function tick(){
+  if(!ends||!$('left'))return;
+  const s=Math.max(0,Math.ceil((ends-Date.now())/1000));
+  $('left').textContent=`Vardiyanın bitmesine ${Math.floor(s/3600)} sa ${Math.floor(s%3600/60)} dk ${s%60} sn`;
+  if(!s&&Date.now()-last>5000){last=Date.now();route()}
+}
+setInterval(tick,1000);
+setInterval(()=>{if($('game').style.display==='block')route()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('game').style.display==='block')route()});
 $('auth').onsubmit=async e=>{
   e.preventDefault();say('Bekle…');
   const cred={email:$('email').value.trim(),password:$('pass').value};

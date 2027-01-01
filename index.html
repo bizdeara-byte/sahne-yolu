@@ -40,6 +40,8 @@ nav button.on{border-color:#ff4f8b;color:#231d38;background:#fff}
 #work button{font-size:14px;text-align:left;background:#4b3d7a}
 body.in #out{margin:10px;width:calc(100% - 20px);background:#ffffff22}
 body.in #msg{color:#ffd166}
+.row button{width:auto;margin:0;padding:6px 12px;font-size:13px}
+.row{align-items:center}
 </style>
 </head>
 <body>
@@ -71,6 +73,8 @@ body.in #msg{color:#ffd166}
       <div class="panel"><h3 id="who"></h3><div class="profile"><span id="avatar"></span><p id="bio"></p></div></div>
       <div class="panel"><h3>Durum</h3><div id="info"></div></div>
       <div class="panel"><h3>Şu an</h3><div id="now"></div></div>
+      <div class="panel"><h3 id="pts"></h3><div id="traits"></div></div>
+      <div class="panel"><h3>Yetenekler (ders: 3 saat, 100 💰, 50 ⚡)</h3><div id="skills"></div></div>
       <div class="panel"><h3>Karakter</h3><div id="menu"></div></div>
     </section>
     <section data-t="Şehir"><div class="panel"><h3 id="cityname"></h3><div id="places"></div></div></section>
@@ -93,7 +97,26 @@ function openTab(t){tab=t;
 ['Karakter','Şehir','İş','Grup','Mesaj'].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>openTab(t);$('tabs').appendChild(b)});
 openTab(tab);
 const rows=l=>l.map(([a,b])=>`<div class="row"><span>${a}</span><small>${b}</small></div>`).join('');
+const TR={ses:'Ses',kulak:'Müzik kulağı',yaraticilik:'Yaratıcılık',karizma:'Karizma',zeka:'Zekâ',dayaniklilik:'Dayanıklılık'};
+const SK={soz:'Söz yazarlığı',beste:'Beste',vokal:'Vokal',sahne:'Sahne',gitar:'Gitar',bas:'Bas',davul:'Davul',baglama:'Bağlama',produksiyon:'Prodüksiyon'};
+const LV=['Çok zayıf','Zayıf','Vasat altı','Vasat','Orta','İyi','Çok iyi','Usta','Yıldız','Efsane'];
+const level=v=>LV[Math.max(0,Math.ceil(v/10)-1)];
+const price=t=>t<=20?1:t<=40?2:t<=60?3:t<=70?4:t<=80?5:t<=90?6:8;
+async function act(b,fn,args){b.disabled=true;const {error}=await db.rpc(fn,args);
+  if(error){b.disabled=false;return say(error.message)}say('');route()}
+function list(id,names,values,label,fn,arg){
+  const box=$(id);box.textContent='';
+  Object.entries(names).forEach(([k,n])=>{
+    const v=values[k],r=document.createElement('div');r.className='row';
+    r.innerHTML=`<span>${n}<br><small>${level(v)} (${v})</small></span>`;
+    if(v<100){const b=document.createElement('button');b.textContent=label(v);b.onclick=()=>act(b,fn,{[arg]:k});r.appendChild(b)}
+    box.appendChild(r);
+  });
+}
 function profile(d){
+  $('pts').textContent=`Özellikler (${d.points} puan)`;
+  list('traits',TR,d.traits,v=>`+1 (${price(v+1)} puan)`,'raise_trait','p_trait');
+  list('skills',SK,d.skills,()=>'Ders al','start_lesson','p_skill');
   const name=cap(d.first_name)+' '+cap(d.last_name);
   const age=18+Math.floor((Date.now()-Date.parse(d.created_at))/(56*864e5));
   $('who').textContent=name;
@@ -102,7 +125,7 @@ function profile(d){
   $('info').innerHTML=[['Enerji',d.energy,'#3fb864'],['Moral',d.morale,'#e8a317'],['Sağlık',d.health,'#e0484f']]
     .map(([n,v,c])=>`<div class="stat"><span>${n}</span><div class="bar"><i style="width:${v}%;background:${c}"></i></div><b>${v}</b></div>`).join('')
     +`<div class="row"><b>Para</b><b>${d.money} 💰</b></div>`;
-  $('menu').innerHTML=rows([['Ev',HOMES[d.home]],['Özellikler','yakında'],['Yetenekler','yakında'],['Şarkılar','yakında'],['Başarımlar','yakında'],['Eşyalar','yakında']]);
+  $('menu').innerHTML=rows([['Ev',HOMES[d.home]],['Şarkılar','yakında'],['Başarımlar','yakında'],['Eşyalar','yakında']]);
   $('cityname').textContent=d.city;
   $('places').innerHTML=rows([['Şehir parkı','yakında'],['Barlar','yakında'],['Stüdyo','yakında'],['Müzik dükkânı','yakında'],['Dükkânlar','yakında']]);
 }
@@ -129,7 +152,7 @@ async function route(){
   const {data:{session}}=await db.auth.getSession();
   if(!session){screen('auth');return say('')}
   const sync=await db.rpc('sync_me');
-  if(sync.error)return say('Önce kurulum3.sql dosyasını çalıştır. ('+sync.error.message+')');
+  if(sync.error)return say('Önce SQL dosyalarını dosyasını çalıştır. ('+sync.error.message+')');
   const {data,error}=await db.from('characters').select('*').maybeSingle();
   if(error)return say('Veritabanı hatası: '+error.message);
   if(!data){screen('char');return say('')}
@@ -142,10 +165,10 @@ const JOBS={garson:['Kafede garson',4,200,30],tezgahtar:['Müzik dükkânında t
 let ends=0,last=0;
 function work(c){
   const box=$('work');box.textContent='';
-  ends=c.job?Date.parse(c.job_ends):0;last=Date.now();
-  if(c.job){box.textContent='Şu an vardiyadasın. Yeni işe vardiya bitince girebilirsin.';
-    $('now').innerHTML=`<b>${JOBS[c.job][0]}</b><p id="left"></p>`;return tick()}
-  $('now').textContent='Boştasın. İş bölümünden vardiya alabilirsin.';
+  const until=c.job?c.job_ends:c.lesson_ends;ends=until?Date.parse(until):0;last=Date.now();
+  if(c.job||c.lesson){box.textContent='Şu an meşgulsün. Bitince yeni bir işe girebilirsin.';
+    $('now').innerHTML=`<b>${c.job?JOBS[c.job][0]:SK[c.lesson]+' dersi'}</b><p id="left"></p>`;return tick()}
+  $('now').textContent='Boştasın. Vardiyaya girebilir ya da ders alabilirsin.';
   Object.entries(JOBS).forEach(([k,[n,s,m,e]])=>{
     const b=document.createElement('button');
     b.textContent=`${n}: ${s} saat, ${m} 💰, -${e} ⚡`;
@@ -157,7 +180,7 @@ function work(c){
 function tick(){
   if(!ends||!$('left'))return;
   const s=Math.max(0,Math.ceil((ends-Date.now())/1000));
-  $('left').textContent=`Vardiyanın bitmesine ${Math.floor(s/3600)} sa ${Math.floor(s%3600/60)} dk ${s%60} sn`;
+  $('left').textContent=`Bitmesine ${Math.floor(s/3600)} sa ${Math.floor(s%3600/60)} dk ${s%60} sn`;
   if(!s&&Date.now()-last>5000){last=Date.now();route()}
 }
 setInterval(tick,1000);
